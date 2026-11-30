@@ -173,7 +173,43 @@ function drawProgressBar(percent, fillColor, width = 126, height = 5) {
   return ctx.getImage();
 }
 
-function drawRingGauge(percent, centerText, subText, accentColor, size = 50) {
+function drawArcSegment(ctx, cx, cy, r, stroke, percent, color) {
+  // Background track
+  const track = new Path();
+  track.addEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
+  ctx.addPath(track);
+  ctx.setStrokeColor(THEME.barTrack);
+  ctx.setLineWidth(stroke);
+  ctx.strokePath();
+
+  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  if (clamped <= 0) return;
+
+  const steps = Math.max(8, Math.round((clamped / 100) * 60));
+  const startAngle = -Math.PI / 2;
+  const endAngle = startAngle + (2 * Math.PI * clamped) / 100;
+  const arc = new Path();
+  for (let i = 0; i <= steps; i++) {
+    const a = startAngle + ((endAngle - startAngle) * i) / steps;
+    const px = cx + r * Math.cos(a);
+    const py = cy + r * Math.sin(a);
+    if (i === 0) arc.move(new Point(px, py));
+    else arc.addLine(new Point(px, py));
+  }
+  ctx.addPath(arc);
+  ctx.setStrokeColor(color);
+  ctx.setLineWidth(stroke);
+  ctx.strokePath();
+
+  for (const a of [startAngle, endAngle]) {
+    const capX = cx + r * Math.cos(a) - stroke / 2;
+    const capY = cy + r * Math.sin(a) - stroke / 2;
+    ctx.setFillColor(color);
+    ctx.fillEllipse(new Rect(capX, capY, stroke, stroke));
+  }
+}
+
+function drawNestedRings(cpuPct, memPct, cpuColor, memColor, size = 62) {
   const ctx = new DrawContext();
   ctx.size = new Size(size, size);
   ctx.opaque = false;
@@ -182,56 +218,20 @@ function drawRingGauge(percent, centerText, subText, accentColor, size = 50) {
   const stroke = 4.5;
   const cx = size / 2;
   const cy = size / 2;
-  const r = (size - stroke) / 2 - 1;
+  const outerR = (size - stroke) / 2 - 1;
+  const innerR = outerR - stroke - 3.5;
 
-  // Background track circle
-  const trackRect = new Rect(cx - r, cy - r, r * 2, r * 2);
-  const track = new Path();
-  track.addEllipse(trackRect);
-  ctx.addPath(track);
-  ctx.setStrokeColor(THEME.barTrack);
-  ctx.setLineWidth(stroke);
-  ctx.strokePath();
+  drawArcSegment(ctx, cx, cy, outerR, stroke, cpuPct, cpuColor);
+  drawArcSegment(ctx, cx, cy, innerR, stroke, memPct, memColor);
 
-  // Foreground progress arc
-  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
-  if (clamped > 0) {
-    const steps = Math.max(8, Math.round((clamped / 100) * 60));
-    const startAngle = -Math.PI / 2;
-    const endAngle = startAngle + (2 * Math.PI * clamped) / 100;
-    const arc = new Path();
-    for (let i = 0; i <= steps; i++) {
-      const a = startAngle + ((endAngle - startAngle) * i) / steps;
-      const px = cx + r * Math.cos(a);
-      const py = cy + r * Math.sin(a);
-      if (i === 0) arc.move(new Point(px, py));
-      else arc.addLine(new Point(px, py));
-    }
-    ctx.addPath(arc);
-    ctx.setStrokeColor(accentColor);
-    ctx.setLineWidth(stroke);
-    ctx.strokePath();
-
-    // Rounded end caps
-    for (const a of [startAngle, endAngle]) {
-      const capX = cx + r * Math.cos(a) - stroke / 2;
-      const capY = cy + r * Math.sin(a) - stroke / 2;
-      ctx.setFillColor(accentColor);
-      ctx.fillEllipse(new Rect(capX, capY, stroke, stroke));
-    }
-  }
-
-  // Center percentage text
   ctx.setTextAlignedCenter();
-  ctx.setTextColor(THEME.textPrimary);
-  ctx.setFont(Font.boldMonospacedSystemFont(10.5));
-  ctx.drawTextInRect(centerText, new Rect(0, cy - 8, size, 14));
+  ctx.setTextColor(cpuColor);
+  ctx.setFont(Font.boldMonospacedSystemFont(9.5));
+  ctx.drawTextInRect(`${Math.round(cpuPct)}%`, new Rect(0, cy - 11, size, 12));
 
-  if (subText) {
-    ctx.setTextColor(THEME.textMuted);
-    ctx.setFont(Font.boldMonospacedSystemFont(7));
-    ctx.drawTextInRect(subText, new Rect(0, cy + 4, size, 10));
-  }
+  ctx.setTextColor(memColor);
+  ctx.setFont(Font.boldMonospacedSystemFont(9.5));
+  ctx.drawTextInRect(`${Math.round(memPct)}%`, new Rect(0, cy + 1, size, 12));
 
   return ctx.getImage();
 }
@@ -343,45 +343,51 @@ function buildWidget(data) {
   body.layoutHorizontally();
   body.centerAlignContent();
 
-  // Zone 1: Dual Circular Ring Gauges (CPU & MEM)
+  // Zone 1: Nested Concentric Ring Gauge (Outer=CPU, Inner=MEM)
   const cpuPct = data.cpu ? data.cpu.usage_percent : 0;
   const memUsed = data.memory ? data.memory.used_gb : 0;
   const memTotal = data.memory ? data.memory.total_gb : 0;
   const memPct = data.memory ? data.memory.used_percent : 0;
+  const cpuColColor = usageColor(cpuPct, THEME.neonCyan);
+  const memColColor = usageColor(memPct, THEME.neonPurple);
 
-  const gaugeWrap = body.addStack();
-  gaugeWrap.layoutHorizontally();
-  gaugeWrap.centerAlignContent();
+  const gaugeCol = body.addStack();
+  gaugeCol.layoutVertically();
+  gaugeCol.centerAlignContent();
+  gaugeCol.size = new Size(92, 88);
 
-  const cpuCol = gaugeWrap.addStack();
-  cpuCol.layoutVertically();
-  cpuCol.centerAlignContent();
-  const cpuImg = cpuCol.addImage(
-    drawRingGauge(cpuPct, `${Math.round(cpuPct)}%`, "CPU", usageColor(cpuPct, THEME.neonCyan), 50)
+  const ringImg = gaugeCol.addImage(
+    drawNestedRings(cpuPct, memPct, cpuColColor, memColColor, 60)
   );
-  cpuImg.imageSize = new Size(50, 50);
-  cpuCol.addSpacer(3);
-  const cpuSub = cpuCol.addText(`${data.cpu ? data.cpu.cores : "--"} 核`);
-  cpuSub.font = Font.mediumMonospacedSystemFont(8.5);
-  cpuSub.textColor = THEME.textMuted;
-  cpuSub.lineLimit = 1;
-  cpuSub.minimumScaleFactor = 0.7;
+  ringImg.imageSize = new Size(60, 60);
 
-  gaugeWrap.addSpacer(8);
+  gaugeCol.addSpacer(4);
 
-  const memCol = gaugeWrap.addStack();
-  memCol.layoutVertically();
-  memCol.centerAlignContent();
-  const memImg = memCol.addImage(
-    drawRingGauge(memPct, `${Math.round(memPct)}%`, "MEM", usageColor(memPct, THEME.neonPurple), 50)
-  );
-  memImg.imageSize = new Size(50, 50);
-  memCol.addSpacer(3);
-  const memSub = memCol.addText(`${memUsed.toFixed(1)}/${memTotal.toFixed(0)}G`);
-  memSub.font = Font.mediumMonospacedSystemFont(8.5);
-  memSub.textColor = THEME.textMuted;
-  memSub.lineLimit = 1;
-  memSub.minimumScaleFactor = 0.7;
+  const cpuLegend = gaugeCol.addStack();
+  cpuLegend.centerAlignContent();
+  const cDot = cpuLegend.addText("●");
+  cDot.font = Font.systemFont(6.5);
+  cDot.textColor = cpuColColor;
+  cpuLegend.addSpacer(3);
+  const cTxt = cpuLegend.addText(`CPU ${cpuPct.toFixed(1)}%`);
+  cTxt.font = Font.boldMonospacedSystemFont(8.5);
+  cTxt.textColor = THEME.textSecondary;
+  cTxt.lineLimit = 1;
+  cTxt.minimumScaleFactor = 0.7;
+
+  gaugeCol.addSpacer(1);
+
+  const memLegend = gaugeCol.addStack();
+  memLegend.centerAlignContent();
+  const mDot = memLegend.addText("●");
+  mDot.font = Font.systemFont(6.5);
+  mDot.textColor = memColColor;
+  memLegend.addSpacer(3);
+  const mTxt = memLegend.addText(`MEM ${memUsed.toFixed(1)}/${memTotal.toFixed(0)}G`);
+  mTxt.font = Font.boldMonospacedSystemFont(8.5);
+  mTxt.textColor = THEME.textSecondary;
+  mTxt.lineLimit = 1;
+  mTxt.minimumScaleFactor = 0.7;
 
   body.addSpacer();
   addVerticalDivider(body, 64);
