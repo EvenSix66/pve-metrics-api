@@ -173,20 +173,97 @@ function drawProgressBar(percent, fillColor, width = 126, height = 5) {
   return ctx.getImage();
 }
 
-function addCard(parent, width = 134, height = 44) {
-  const card = parent.addStack();
-  card.layoutVertically();
-  card.size = new Size(width, height);
-  card.backgroundColor = THEME.cardBg;
-  card.cornerRadius = 10;
-  card.borderWidth = 0.8;
-  card.borderColor = THEME.cardBorder;
-  card.setPadding(6, 9, 6, 9);
-  return card;
+function drawRingGauge(percent, centerText, subText, accentColor, size = 50) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(size, size);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const stroke = 4.5;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = (size - stroke) / 2 - 1;
+
+  // Background track circle
+  const trackRect = new Rect(cx - r, cy - r, r * 2, r * 2);
+  const track = new Path();
+  track.addEllipse(trackRect);
+  ctx.addPath(track);
+  ctx.setStrokeColor(THEME.barTrack);
+  ctx.setLineWidth(stroke);
+  ctx.strokePath();
+
+  // Foreground progress arc
+  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  if (clamped > 0) {
+    const steps = Math.max(8, Math.round((clamped / 100) * 60));
+    const startAngle = -Math.PI / 2;
+    const endAngle = startAngle + (2 * Math.PI * clamped) / 100;
+    const arc = new Path();
+    for (let i = 0; i <= steps; i++) {
+      const a = startAngle + ((endAngle - startAngle) * i) / steps;
+      const px = cx + r * Math.cos(a);
+      const py = cy + r * Math.sin(a);
+      if (i === 0) arc.move(new Point(px, py));
+      else arc.addLine(new Point(px, py));
+    }
+    ctx.addPath(arc);
+    ctx.setStrokeColor(accentColor);
+    ctx.setLineWidth(stroke);
+    ctx.strokePath();
+
+    // Rounded end caps
+    for (const a of [startAngle, endAngle]) {
+      const capX = cx + r * Math.cos(a) - stroke / 2;
+      const capY = cy + r * Math.sin(a) - stroke / 2;
+      ctx.setFillColor(accentColor);
+      ctx.fillEllipse(new Rect(capX, capY, stroke, stroke));
+    }
+  }
+
+  // Center percentage text
+  ctx.setTextAlignedCenter();
+  ctx.setTextColor(THEME.textPrimary);
+  ctx.setFont(Font.boldMonospacedSystemFont(10.5));
+  ctx.drawTextInRect(centerText, new Rect(0, cy - 8, size, 14));
+
+  if (subText) {
+    ctx.setTextColor(THEME.textMuted);
+    ctx.setFont(Font.boldMonospacedSystemFont(7));
+    ctx.drawTextInRect(subText, new Rect(0, cy + 4, size, 10));
+  }
+
+  return ctx.getImage();
 }
 
-function addMetricRow(card, title, rightText, percent, barColor) {
-  const top = card.addStack();
+function addVerticalDivider(parent, height = 66) {
+  const div = parent.addStack();
+  div.size = new Size(1, height);
+  div.backgroundColor = new Color("#FFFFFF", 0.12);
+}
+
+function addTempLine(parent, label, tempVal) {
+  const row = parent.addStack();
+  row.centerAlignContent();
+  const dot = row.addText("●");
+  dot.font = Font.systemFont(6.5);
+  dot.textColor = tempColor(tempVal);
+  row.addSpacer(4);
+
+  const lbl = row.addText(label);
+  lbl.font = Font.mediumSystemFont(9.5);
+  lbl.textColor = THEME.textSecondary;
+  row.addSpacer();
+
+  const val = row.addText(
+    tempVal !== undefined && tempVal !== null ? `${Math.round(tempVal)}°C` : "--"
+  );
+  val.font = Font.boldMonospacedSystemFont(10);
+  val.textColor = tempColor(tempVal);
+}
+
+function addDiskLine(parent, title, rightText, percent, barColor) {
+  const top = parent.addStack();
   top.centerAlignContent();
   const lbl = top.addText(title);
   lbl.font = Font.semiboldSystemFont(9.5);
@@ -196,9 +273,9 @@ function addMetricRow(card, title, rightText, percent, barColor) {
   val.font = Font.boldMonospacedSystemFont(9.5);
   val.textColor = THEME.textPrimary;
 
-  card.addSpacer(2);
-  const img = card.addImage(drawProgressBar(percent, barColor, 114, 4));
-  img.imageSize = new Size(114, 4);
+  parent.addSpacer(3);
+  const img = parent.addImage(drawProgressBar(percent, barColor, 78, 4));
+  img.imageSize = new Size(78, 4);
 }
 
 function buildMessageWidget(title, subtitle) {
@@ -225,25 +302,30 @@ function buildMessageWidget(title, subtitle) {
 function buildWidget(data) {
   const w = new ListWidget();
   w.backgroundGradient = createGradientBackground();
-  w.setPadding(12, 18, 11, 18);
+  w.setPadding(14, 20, 12, 20);
 
   // Header
   const header = w.addStack();
   header.centerAlignContent();
 
-  const dot = header.addText("●");
-  dot.font = Font.systemFont(8.5);
-  dot.textColor = THEME.neonGreen;
-  header.addSpacer(5);
+  const pveBadge = header.addStack();
+  pveBadge.backgroundColor = new Color("#FF6E27", 0.22);
+  pveBadge.cornerRadius = 4;
+  pveBadge.setPadding(2, 5, 2, 5);
+  const badgeTxt = pveBadge.addText("PVE");
+  badgeTxt.font = Font.boldMonospacedSystemFont(8.5);
+  badgeTxt.textColor = THEME.pveOrange;
 
-  const title = header.addText(`PVE · ${(data.hostname || "NODE").toUpperCase()}`);
-  title.font = Font.boldMonospacedSystemFont(11);
+  header.addSpacer(6);
+  const title = header.addText((data.hostname || "NODE").toUpperCase());
+  title.font = Font.boldMonospacedSystemFont(11.5);
   title.textColor = THEME.textPrimary;
 
   header.addSpacer(6);
-  const tag = header.addText("ONLINE");
-  tag.font = Font.boldMonospacedSystemFont(8);
-  tag.textColor = THEME.pveOrange;
+  const l1 = data.cpu ? Number(data.cpu.load_1m || 0).toFixed(2) : "--";
+  const loadTxt = header.addText(`LOAD ${l1}`);
+  loadTxt.font = Font.mediumMonospacedSystemFont(9);
+  loadTxt.textColor = THEME.textMuted;
 
   header.addSpacer();
   const up = header.addText(`UP ${formatUptime(data.uptime_seconds)}`);
@@ -251,128 +333,108 @@ function buildWidget(data) {
   up.textColor = THEME.textSecondary;
 
   w.addSpacer(6);
+  const hLine = w.addStack();
+  hLine.size = new Size(288, 1);
+  hLine.backgroundColor = new Color("#00F0FF", 0.18);
+  w.addSpacer();
 
-  // Main 2x2 equal-sized card grid (centered)
+  // Main 3-Zone Borderless HUD
   const body = w.addStack();
   body.layoutHorizontally();
-  body.addSpacer();
+  body.centerAlignContent();
 
-  // Left Column: Card 1 (CPU & MEM) + Card 3 (LOAD & SWAP)
-  const left = body.addStack();
-  left.layoutVertically();
-
-  const resCard = addCard(left, 134, 44);
+  // Zone 1: Dual Circular Ring Gauges (CPU & MEM)
   const cpuPct = data.cpu ? data.cpu.usage_percent : 0;
   const memUsed = data.memory ? data.memory.used_gb : 0;
   const memTotal = data.memory ? data.memory.total_gb : 0;
   const memPct = data.memory ? data.memory.used_percent : 0;
 
-  addMetricRow(
-    resCard,
-    "CPU",
-    `${cpuPct.toFixed(1)}%`,
-    cpuPct,
-    usageColor(cpuPct, THEME.neonCyan)
+  const gaugeWrap = body.addStack();
+  gaugeWrap.layoutHorizontally();
+  gaugeWrap.centerAlignContent();
+
+  const cpuCol = gaugeWrap.addStack();
+  cpuCol.layoutVertically();
+  cpuCol.centerAlignContent();
+  const cpuImg = cpuCol.addImage(
+    drawRingGauge(cpuPct, `${Math.round(cpuPct)}%`, "CPU", usageColor(cpuPct, THEME.neonCyan), 50)
   );
-  resCard.addSpacer(4);
-  addMetricRow(
-    resCard,
-    "MEM",
-    `${memUsed.toFixed(1)}/${memTotal.toFixed(0)}G`,
-    memPct,
-    usageColor(memPct, THEME.neonPurple)
+  cpuImg.imageSize = new Size(50, 50);
+  cpuCol.addSpacer(3);
+  const cpuSub = cpuCol.addText(`${data.cpu ? data.cpu.cores : "--"} Cores`);
+  cpuSub.font = Font.mediumMonospacedSystemFont(8.5);
+  cpuSub.textColor = THEME.textMuted;
+
+  gaugeWrap.addSpacer(8);
+
+  const memCol = gaugeWrap.addStack();
+  memCol.layoutVertically();
+  memCol.centerAlignContent();
+  const memImg = memCol.addImage(
+    drawRingGauge(memPct, `${Math.round(memPct)}%`, "MEM", usageColor(memPct, THEME.neonPurple), 50)
   );
+  memImg.imageSize = new Size(50, 50);
+  memCol.addSpacer(3);
+  const memSub = memCol.addText(`${memUsed.toFixed(1)}/${memTotal.toFixed(0)}G`);
+  memSub.font = Font.mediumMonospacedSystemFont(8.5);
+  memSub.textColor = THEME.textMuted;
 
-  left.addSpacer(6);
-  const sysCard = addCard(left, 134, 44);
-  const cores = data.cpu ? data.cpu.cores : "--";
-  const l1 = data.cpu ? Number(data.cpu.load_1m || 0).toFixed(2) : "--";
-  const l5 = data.cpu ? Number(data.cpu.load_5m || 0).toFixed(2) : "--";
-  const swapPct = data.memory ? Number(data.memory.swap_used_percent || 0).toFixed(0) : "0";
+  body.addSpacer();
+  addVerticalDivider(body, 64);
+  body.addSpacer();
 
-  const sRow1 = sysCard.addStack();
-  sRow1.centerAlignContent();
-  const s1L = sRow1.addText("LOAD");
-  s1L.font = Font.semiboldSystemFont(9.5);
-  s1L.textColor = THEME.textSecondary;
-  sRow1.addSpacer();
-  const s1V = sRow1.addText(`${l1} / ${l5}`);
-  s1V.font = Font.boldMonospacedSystemFont(9.5);
-  s1V.textColor = THEME.textPrimary;
-
-  sysCard.addSpacer();
-  const sRow2 = sysCard.addStack();
-  sRow2.centerAlignContent();
-  const s2L = sRow2.addText(`${cores}C · SWAP`);
-  s2L.font = Font.semiboldSystemFont(9.5);
-  s2L.textColor = THEME.textSecondary;
-  sRow2.addSpacer();
-  const s2V = sRow2.addText(`${swapPct}%`);
-  s2V.font = Font.boldMonospacedSystemFont(9.5);
-  s2V.textColor = THEME.neonGreen;
-
-  body.addSpacer(10);
-
-  // Right Column: Card 2 (TEMP) + Card 4 (DISK)
-  const right = body.addStack();
-  right.layoutVertically();
-
-  const tempCard = addCard(right, 134, 44);
+  // Zone 2: Hardware Temperatures
+  const tempCol = body.addStack();
+  tempCol.layoutVertically();
+  tempCol.size = new Size(76, 66);
   const temps = data.temperatures || {};
-  const tempItems = [
-    ["CPU", temps.cpu_c],
-    ["GPU", temps.gpu_c],
-    ["NVMe", temps.nvme_c],
-    ["SATA", temps.sata_c],
-  ];
+  addTempLine(tempCol, "CPU", temps.cpu_c);
+  tempCol.addSpacer(3);
+  addTempLine(tempCol, "GPU", temps.gpu_c);
+  tempCol.addSpacer(3);
+  addTempLine(tempCol, "NVMe", temps.nvme_c);
+  tempCol.addSpacer(3);
+  addTempLine(tempCol, "SATA", temps.sata_c);
 
-  const tRow1 = tempCard.addStack();
-  tRow1.centerAlignContent();
-  tempCard.addSpacer();
-  const tRow2 = tempCard.addStack();
-  tRow2.centerAlignContent();
-  tempItems.forEach(([name, val], idx) => {
-    const targetRow = idx < 2 ? tRow1 : tRow2;
-    const cell = targetRow.addStack();
-    cell.centerAlignContent();
-    const n = cell.addText(`${name} `);
-    n.font = Font.mediumSystemFont(9.5);
-    n.textColor = THEME.textSecondary;
-    const v = cell.addText(val !== undefined && val !== null ? `${Math.round(val)}°` : "--");
-    v.font = Font.boldMonospacedSystemFont(10);
-    v.textColor = tempColor(val);
-    if (idx % 2 === 0) targetRow.addSpacer();
-  });
+  body.addSpacer();
+  addVerticalDivider(body, 64);
+  body.addSpacer();
 
-  right.addSpacer(6);
+  // Zone 3: Disk Storage
+  const diskCol = body.addStack();
+  diskCol.layoutVertically();
+  diskCol.size = new Size(80, 66);
 
-  const diskCard = addCard(right, 134, 44);
   const storages = (data.disks && data.disks.pve_storage) || [];
   const filesystems = (data.disks && data.disks.filesystems) || [];
   const dataPool = storages.find((s) => s.name === "data-lvm");
   const rootPool = storages.find((s) => s.name === "local") || filesystems.find((f) => f.mount === "/");
 
   if (rootPool) {
-    addMetricRow(
-      diskCard,
+    addDiskLine(
+      diskCol,
       "SYS",
-      `${rootPool.used_gb.toFixed(1)}/${rootPool.total_gb.toFixed(0)}G`,
+      `${rootPool.used_gb.toFixed(0)}/${rootPool.total_gb.toFixed(0)}G`,
       rootPool.used_percent,
       usageColor(rootPool.used_percent, THEME.pveOrange)
     );
   }
   if (dataPool) {
-    if (rootPool) diskCard.addSpacer(4);
-    addMetricRow(
-      diskCard,
-      "VM盘",
+    if (rootPool) diskCol.addSpacer(7);
+    addDiskLine(
+      diskCol,
+      "VM",
       `${dataPool.used_gb.toFixed(1)}/${dataPool.total_gb.toFixed(0)}G`,
       dataPool.used_percent,
       usageColor(dataPool.used_percent, THEME.neonGreen)
     );
   }
+  const swapPct = data.memory ? Number(data.memory.swap_used_percent || 0).toFixed(0) : "0";
+  diskCol.addSpacer();
+  const swapTxt = diskCol.addText(`SWAP ${swapPct}%`);
+  swapTxt.font = Font.mediumMonospacedSystemFont(8.5);
+  swapTxt.textColor = THEME.textMuted;
 
-  body.addSpacer();
   w.addSpacer();
 
   // Footer: Updated time
@@ -384,7 +446,7 @@ function buildWidget(data) {
   timeLabel.textColor = THEME.textMuted;
 
   footer.addSpacer();
-  const modeText = footer.addText(data.cached ? "CACHED · 3S" : "LIVE");
+  const modeText = footer.addText(data.cached ? "CACHED · 3S" : "● LIVE");
   modeText.font = Font.boldMonospacedSystemFont(8.5);
   modeText.textColor = data.cached ? THEME.textMuted : THEME.neonCyan;
 
