@@ -1,0 +1,12 @@
+[Unit]
+Description=PVE Hardware Temperature, CPU, Memory & Disk Metrics API
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pve-metrics-api -listen :58080 -cache-ttl 3s -allow 192.0.2.0/24,127.0.0.1/8
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

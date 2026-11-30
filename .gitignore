@@ -1,0 +1,6 @@
+# Compiled binaries
+pve-metrics-api
+pve-metrics-api.exe
+*.exe
+*.out
+.DS_Store
