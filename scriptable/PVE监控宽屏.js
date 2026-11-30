@@ -242,27 +242,27 @@ function addVerticalDivider(parent, height = 66) {
   div.backgroundColor = new Color("#FFFFFF", 0.12);
 }
 
-function addTempLine(parent, label, tempVal) {
-  const row = parent.addStack();
-  row.centerAlignContent();
-  const dot = row.addText("●");
-  dot.font = Font.systemFont(6.5);
-  dot.textColor = tempColor(tempVal);
-  row.addSpacer(4);
+function addTempChip(parent, label, tempVal) {
+  const col = parent.addStack();
+  col.layoutVertically();
+  col.centerAlignContent();
 
-  const lbl = row.addText(label);
-  lbl.font = Font.mediumSystemFont(9.5);
-  lbl.textColor = THEME.textSecondary;
-  row.addSpacer();
+  const lbl = col.addText(label);
+  lbl.font = Font.semiboldSystemFont(8.5);
+  lbl.textColor = THEME.textMuted;
+  lbl.lineLimit = 1;
 
-  const val = row.addText(
-    tempVal !== undefined && tempVal !== null ? `${Math.round(tempVal)}°C` : "--"
+  col.addSpacer(2);
+
+  const val = col.addText(
+    tempVal !== undefined && tempVal !== null ? `${Math.round(tempVal)}°` : "--"
   );
-  val.font = Font.boldMonospacedSystemFont(10);
+  val.font = Font.boldMonospacedSystemFont(13);
   val.textColor = tempColor(tempVal);
+  val.lineLimit = 1;
 }
 
-function addDiskLine(parent, title, rightText, percent, barColor) {
+function addDiskLine(parent, title, rightText, percent, barColor, barWidth = 172) {
   const top = parent.addStack();
   top.centerAlignContent();
   const lbl = top.addText(title);
@@ -274,8 +274,8 @@ function addDiskLine(parent, title, rightText, percent, barColor) {
   val.textColor = THEME.textPrimary;
 
   parent.addSpacer(3);
-  const img = parent.addImage(drawProgressBar(percent, barColor, 78, 4));
-  img.imageSize = new Size(78, 4);
+  const img = parent.addImage(drawProgressBar(percent, barColor, barWidth, 4));
+  img.imageSize = new Size(barWidth, 4);
 }
 
 function buildMessageWidget(title, subtitle) {
@@ -338,12 +338,12 @@ function buildWidget(data) {
   hLine.backgroundColor = new Color("#00F0FF", 0.18);
   w.addSpacer();
 
-  // Main 3-Zone Borderless HUD
+  // Main 2-Zone Asymmetric HUD (Left: Concentric Ring | Right: Temps + Wide Disk Bars)
   const body = w.addStack();
   body.layoutHorizontally();
   body.centerAlignContent();
 
-  // Zone 1: Nested Concentric Ring Gauge (Outer=CPU, Inner=MEM)
+  // Left Zone: Nested Concentric Ring Gauge (Outer=CPU, Inner=MEM)
   const cpuPct = data.cpu ? data.cpu.usage_percent : 0;
   const memUsed = data.memory ? data.memory.used_gb : 0;
   const memTotal = data.memory ? data.memory.total_gb : 0;
@@ -354,12 +354,12 @@ function buildWidget(data) {
   const gaugeCol = body.addStack();
   gaugeCol.layoutVertically();
   gaugeCol.centerAlignContent();
-  gaugeCol.size = new Size(92, 88);
+  gaugeCol.size = new Size(98, 90);
 
   const ringImg = gaugeCol.addImage(
-    drawNestedRings(cpuPct, memPct, cpuColColor, memColColor, 60)
+    drawNestedRings(cpuPct, memPct, cpuColColor, memColColor, 62)
   );
-  ringImg.imageSize = new Size(60, 60);
+  ringImg.imageSize = new Size(62, 62);
 
   gaugeCol.addSpacer(4);
 
@@ -389,31 +389,30 @@ function buildWidget(data) {
   mTxt.lineLimit = 1;
   mTxt.minimumScaleFactor = 0.7;
 
-  body.addSpacer();
-  addVerticalDivider(body, 64);
-  body.addSpacer();
+  body.addSpacer(10);
+  addVerticalDivider(body, 78);
+  body.addSpacer(12);
 
-  // Zone 2: Hardware Temperatures
-  const tempCol = body.addStack();
-  tempCol.layoutVertically();
-  tempCol.size = new Size(76, 66);
+  // Right Zone: Top (4 Horizontal Temps) + Bottom (2 Wide Disk Bars)
+  const rightZone = body.addStack();
+  rightZone.layoutVertically();
+
+  const tempRow = rightZone.addStack();
+  tempRow.centerAlignContent();
   const temps = data.temperatures || {};
-  addTempLine(tempCol, "CPU", temps.cpu_c);
-  tempCol.addSpacer(3);
-  addTempLine(tempCol, "GPU", temps.gpu_c);
-  tempCol.addSpacer(3);
-  addTempLine(tempCol, "NVMe", temps.nvme_c);
-  tempCol.addSpacer(3);
-  addTempLine(tempCol, "SATA", temps.sata_c);
+  addTempChip(tempRow, "CPU", temps.cpu_c);
+  tempRow.addSpacer();
+  addTempChip(tempRow, "GPU", temps.gpu_c);
+  tempRow.addSpacer();
+  addTempChip(tempRow, "NVMe", temps.nvme_c);
+  tempRow.addSpacer();
+  addTempChip(tempRow, "SATA", temps.sata_c);
 
-  body.addSpacer();
-  addVerticalDivider(body, 64);
-  body.addSpacer();
-
-  // Zone 3: Disk Storage
-  const diskCol = body.addStack();
-  diskCol.layoutVertically();
-  diskCol.size = new Size(80, 66);
+  rightZone.addSpacer(7);
+  const rLine = rightZone.addStack();
+  rLine.size = new Size(168, 1);
+  rLine.backgroundColor = new Color("#FFFFFF", 0.09);
+  rightZone.addSpacer(7);
 
   const storages = (data.disks && data.disks.pve_storage) || [];
   const filesystems = (data.disks && data.disks.filesystems) || [];
@@ -422,28 +421,25 @@ function buildWidget(data) {
 
   if (rootPool) {
     addDiskLine(
-      diskCol,
+      rightZone,
       "SYS",
-      `${rootPool.used_gb.toFixed(0)}/${rootPool.total_gb.toFixed(0)}G`,
+      `${rootPool.used_gb.toFixed(1)} / ${rootPool.total_gb.toFixed(0)}G (${rootPool.used_percent.toFixed(0)}%)`,
       rootPool.used_percent,
-      usageColor(rootPool.used_percent, THEME.pveOrange)
+      usageColor(rootPool.used_percent, THEME.pveOrange),
+      168
     );
   }
   if (dataPool) {
-    if (rootPool) diskCol.addSpacer(7);
+    if (rootPool) rightZone.addSpacer(6);
     addDiskLine(
-      diskCol,
-      "VM",
-      `${dataPool.used_gb.toFixed(1)}/${dataPool.total_gb.toFixed(0)}G`,
+      rightZone,
+      "VM盘",
+      `${dataPool.used_gb.toFixed(1)} / ${dataPool.total_gb.toFixed(0)}G (${dataPool.used_percent.toFixed(0)}%)`,
       dataPool.used_percent,
-      usageColor(dataPool.used_percent, THEME.neonGreen)
+      usageColor(dataPool.used_percent, THEME.neonGreen),
+      168
     );
   }
-  const swapPct = data.memory ? Number(data.memory.swap_used_percent || 0).toFixed(0) : "0";
-  diskCol.addSpacer();
-  const swapTxt = diskCol.addText(`SWAP ${swapPct}%`);
-  swapTxt.font = Font.mediumMonospacedSystemFont(8.5);
-  swapTxt.textColor = THEME.textMuted;
 
   w.addSpacer();
 
