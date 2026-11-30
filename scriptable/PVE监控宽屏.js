@@ -361,9 +361,11 @@ function buildWidget(data) {
   );
   cpuImg.imageSize = new Size(50, 50);
   cpuCol.addSpacer(3);
-  const cpuSub = cpuCol.addText(`${data.cpu ? data.cpu.cores : "--"} Cores`);
+  const cpuSub = cpuCol.addText(`${data.cpu ? data.cpu.cores : "--"} 核`);
   cpuSub.font = Font.mediumMonospacedSystemFont(8.5);
   cpuSub.textColor = THEME.textMuted;
+  cpuSub.lineLimit = 1;
+  cpuSub.minimumScaleFactor = 0.7;
 
   gaugeWrap.addSpacer(8);
 
@@ -378,6 +380,8 @@ function buildWidget(data) {
   const memSub = memCol.addText(`${memUsed.toFixed(1)}/${memTotal.toFixed(0)}G`);
   memSub.font = Font.mediumMonospacedSystemFont(8.5);
   memSub.textColor = THEME.textMuted;
+  memSub.lineLimit = 1;
+  memSub.minimumScaleFactor = 0.7;
 
   body.addSpacer();
   addVerticalDivider(body, 64);
