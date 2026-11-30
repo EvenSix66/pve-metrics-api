@@ -188,16 +188,16 @@ function addMetricRow(card, title, rightText, percent, barColor) {
   const top = card.addStack();
   top.centerAlignContent();
   const lbl = top.addText(title);
-  lbl.font = Font.semiboldSystemFont(10.5);
+  lbl.font = Font.semiboldSystemFont(10);
   lbl.textColor = THEME.textSecondary;
   top.addSpacer();
   const val = top.addText(rightText);
-  val.font = Font.boldMonospacedSystemFont(10.5);
+  val.font = Font.boldMonospacedSystemFont(10);
   val.textColor = THEME.textPrimary;
 
   card.addSpacer(3);
-  const img = card.addImage(drawProgressBar(percent, barColor, 132, 5));
-  img.imageSize = new Size(132, 5);
+  const img = card.addImage(drawProgressBar(percent, barColor, 114, 5));
+  img.imageSize = new Size(114, 5);
 }
 
 function buildMessageWidget(title, subtitle) {
@@ -224,7 +224,7 @@ function buildMessageWidget(title, subtitle) {
 function buildWidget(data) {
   const w = new ListWidget();
   w.backgroundGradient = createGradientBackground();
-  w.setPadding(10, 12, 9, 12);
+  w.setPadding(13, 16, 12, 16);
 
   // Header
   const header = w.addStack();
@@ -236,7 +236,7 @@ function buildWidget(data) {
   header.addSpacer(5);
 
   const title = header.addText(`PVE · ${(data.hostname || "NODE").toUpperCase()}`);
-  title.font = Font.boldMonospacedSystemFont(11.5);
+  title.font = Font.boldMonospacedSystemFont(11);
   title.textColor = THEME.textPrimary;
 
   header.addSpacer(6);
@@ -249,7 +249,7 @@ function buildWidget(data) {
   up.font = Font.mediumMonospacedSystemFont(9.5);
   up.textColor = THEME.textSecondary;
 
-  w.addSpacer(7);
+  w.addSpacer(6);
 
   // Main 2-column grid
   const body = w.addStack();
@@ -307,7 +307,7 @@ function buildWidget(data) {
   s2V.font = Font.boldMonospacedSystemFont(10);
   s2V.textColor = THEME.neonGreen;
 
-  body.addSpacer(8);
+  body.addSpacer(10);
 
   // Right Column: Temperatures & Storage
   const right = body.addStack();
@@ -416,10 +416,28 @@ async function main() {
       appendHistory(data);
       widget = buildWidget(data);
     } catch (err) {
-      widget = buildMessageWidget(
-        "PVE 数据获取失败",
-        `接口地址：${baseUrl}\n错误：${err && err.message ? err.message : String(err)}`
-      );
+      if (config.runsInApp) {
+        const errAlert = new Alert();
+        errAlert.title = "PVE 数据获取失败";
+        errAlert.message = `当前地址：${baseUrl}\n错误：${err && err.message ? err.message : String(err)}`;
+        errAlert.addAction("重新输入地址");
+        errAlert.addCancelAction("取消");
+        const choice = await errAlert.presentAlert();
+        if (choice === 0) {
+          const newUrl = await promptForApiUrl();
+          if (newUrl) {
+            const data = await fetchMetrics(newUrl);
+            appendHistory(data);
+            widget = buildWidget(data);
+          }
+        }
+      }
+      if (!widget) {
+        widget = buildMessageWidget(
+          "PVE 数据获取失败",
+          `接口地址：${baseUrl}\n错误：${err && err.message ? err.message : String(err)}`
+        );
+      }
     }
   }
 
