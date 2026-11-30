@@ -173,14 +173,15 @@ function drawProgressBar(percent, fillColor, width = 126, height = 5) {
   return ctx.getImage();
 }
 
-function addCard(parent) {
+function addCard(parent, width = 134, height = 44) {
   const card = parent.addStack();
   card.layoutVertically();
+  card.size = new Size(width, height);
   card.backgroundColor = THEME.cardBg;
   card.cornerRadius = 10;
   card.borderWidth = 0.8;
   card.borderColor = THEME.cardBorder;
-  card.setPadding(7, 9, 7, 9);
+  card.setPadding(6, 9, 6, 9);
   return card;
 }
 
@@ -188,16 +189,16 @@ function addMetricRow(card, title, rightText, percent, barColor) {
   const top = card.addStack();
   top.centerAlignContent();
   const lbl = top.addText(title);
-  lbl.font = Font.semiboldSystemFont(10);
+  lbl.font = Font.semiboldSystemFont(9.5);
   lbl.textColor = THEME.textSecondary;
   top.addSpacer();
   const val = top.addText(rightText);
-  val.font = Font.boldMonospacedSystemFont(10);
+  val.font = Font.boldMonospacedSystemFont(9.5);
   val.textColor = THEME.textPrimary;
 
-  card.addSpacer(3);
-  const img = card.addImage(drawProgressBar(percent, barColor, 114, 5));
-  img.imageSize = new Size(114, 5);
+  card.addSpacer(2);
+  const img = card.addImage(drawProgressBar(percent, barColor, 114, 4));
+  img.imageSize = new Size(114, 4);
 }
 
 function buildMessageWidget(title, subtitle) {
@@ -224,14 +225,14 @@ function buildMessageWidget(title, subtitle) {
 function buildWidget(data) {
   const w = new ListWidget();
   w.backgroundGradient = createGradientBackground();
-  w.setPadding(13, 16, 12, 16);
+  w.setPadding(12, 18, 11, 18);
 
   // Header
   const header = w.addStack();
   header.centerAlignContent();
 
   const dot = header.addText("●");
-  dot.font = Font.systemFont(9);
+  dot.font = Font.systemFont(8.5);
   dot.textColor = THEME.neonGreen;
   header.addSpacer(5);
 
@@ -241,25 +242,26 @@ function buildWidget(data) {
 
   header.addSpacer(6);
   const tag = header.addText("ONLINE");
-  tag.font = Font.boldMonospacedSystemFont(8.5);
+  tag.font = Font.boldMonospacedSystemFont(8);
   tag.textColor = THEME.pveOrange;
 
   header.addSpacer();
   const up = header.addText(`UP ${formatUptime(data.uptime_seconds)}`);
-  up.font = Font.mediumMonospacedSystemFont(9.5);
+  up.font = Font.mediumMonospacedSystemFont(9);
   up.textColor = THEME.textSecondary;
 
   w.addSpacer(6);
 
-  // Main 2-column grid
+  // Main 2x2 equal-sized card grid (centered)
   const body = w.addStack();
   body.layoutHorizontally();
+  body.addSpacer();
 
-  // Left Column: CPU & Memory + Disks
+  // Left Column: Card 1 (CPU & MEM) + Card 3 (LOAD & SWAP)
   const left = body.addStack();
   left.layoutVertically();
 
-  const resCard = addCard(left);
+  const resCard = addCard(left, 134, 44);
   const cpuPct = data.cpu ? data.cpu.usage_percent : 0;
   const memUsed = data.memory ? data.memory.used_gb : 0;
   const memTotal = data.memory ? data.memory.total_gb : 0;
@@ -272,7 +274,7 @@ function buildWidget(data) {
     cpuPct,
     usageColor(cpuPct, THEME.neonCyan)
   );
-  resCard.addSpacer(5);
+  resCard.addSpacer(4);
   addMetricRow(
     resCard,
     "MEM",
@@ -282,52 +284,40 @@ function buildWidget(data) {
   );
 
   left.addSpacer(6);
-  const sysCard = addCard(left);
+  const sysCard = addCard(left, 134, 44);
   const cores = data.cpu ? data.cpu.cores : "--";
   const l1 = data.cpu ? Number(data.cpu.load_1m || 0).toFixed(2) : "--";
   const l5 = data.cpu ? Number(data.cpu.load_5m || 0).toFixed(2) : "--";
   const swapPct = data.memory ? Number(data.memory.swap_used_percent || 0).toFixed(0) : "0";
 
   const sRow1 = sysCard.addStack();
+  sRow1.centerAlignContent();
   const s1L = sRow1.addText("LOAD");
   s1L.font = Font.semiboldSystemFont(9.5);
   s1L.textColor = THEME.textSecondary;
   sRow1.addSpacer();
   const s1V = sRow1.addText(`${l1} / ${l5}`);
-  s1V.font = Font.boldMonospacedSystemFont(10);
+  s1V.font = Font.boldMonospacedSystemFont(9.5);
   s1V.textColor = THEME.textPrimary;
 
-  sysCard.addSpacer(3);
+  sysCard.addSpacer();
   const sRow2 = sysCard.addStack();
+  sRow2.centerAlignContent();
   const s2L = sRow2.addText(`${cores}C · SWAP`);
   s2L.font = Font.semiboldSystemFont(9.5);
   s2L.textColor = THEME.textSecondary;
   sRow2.addSpacer();
   const s2V = sRow2.addText(`${swapPct}%`);
-  s2V.font = Font.boldMonospacedSystemFont(10);
+  s2V.font = Font.boldMonospacedSystemFont(9.5);
   s2V.textColor = THEME.neonGreen;
 
   body.addSpacer(10);
 
-  // Right Column: Temperatures & Storage
+  // Right Column: Card 2 (TEMP) + Card 4 (DISK)
   const right = body.addStack();
   right.layoutVertically();
 
-  // Temperatures card
-  const tempCard = addCard(right);
-  const tHead = tempCard.addStack();
-  tHead.centerAlignContent();
-  const tTitle = tHead.addText("TEMP");
-  tTitle.font = Font.boldMonospacedSystemFont(9.5);
-  tTitle.textColor = THEME.pveOrange;
-  tHead.addSpacer();
-  const loadTxt = tHead.addText(
-    data.cpu ? `L:${Number(data.cpu.load_1m || 0).toFixed(2)}` : ""
-  );
-  loadTxt.font = Font.mediumMonospacedSystemFont(9);
-  loadTxt.textColor = THEME.textMuted;
-
-  tempCard.addSpacer(3);
+  const tempCard = addCard(right, 134, 44);
   const temps = data.temperatures || {};
   const tempItems = [
     ["CPU", temps.cpu_c],
@@ -337,7 +327,10 @@ function buildWidget(data) {
   ];
 
   const tRow1 = tempCard.addStack();
+  tRow1.centerAlignContent();
+  tempCard.addSpacer();
   const tRow2 = tempCard.addStack();
+  tRow2.centerAlignContent();
   tempItems.forEach(([name, val], idx) => {
     const targetRow = idx < 2 ? tRow1 : tRow2;
     const cell = targetRow.addStack();
@@ -346,15 +339,14 @@ function buildWidget(data) {
     n.font = Font.mediumSystemFont(9.5);
     n.textColor = THEME.textSecondary;
     const v = cell.addText(val !== undefined && val !== null ? `${Math.round(val)}°` : "--");
-    v.font = Font.boldMonospacedSystemFont(10.5);
+    v.font = Font.boldMonospacedSystemFont(10);
     v.textColor = tempColor(val);
     if (idx % 2 === 0) targetRow.addSpacer();
   });
 
   right.addSpacer(6);
 
-  // Disk card
-  const diskCard = addCard(right);
+  const diskCard = addCard(right, 134, 44);
   const storages = (data.disks && data.disks.pve_storage) || [];
   const filesystems = (data.disks && data.disks.filesystems) || [];
   const dataPool = storages.find((s) => s.name === "data-lvm");
@@ -380,6 +372,7 @@ function buildWidget(data) {
     );
   }
 
+  body.addSpacer();
   w.addSpacer();
 
   // Footer: Updated time
